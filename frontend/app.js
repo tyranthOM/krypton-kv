@@ -34,11 +34,44 @@ function drawIcon(element, name) {
 }
 document.querySelectorAll("[data-icon]").forEach(el => drawIcon(el, el.dataset.icon));
 
-const localEngine = ["127.0.0.1", "localhost"].includes(location.hostname) && window.KRYPTON_DEMO !== true;
+const params = new URLSearchParams(location.search);
+const customApi = (params.get("api") || window.KRYPTON_API_URL || "").replace(/\/+$/, "");
+let apiBase = customApi;
+let liveEngine = ["127.0.0.1", "localhost"].includes(location.hostname) && window.KRYPTON_DEMO !== true;
 const environment = $("#environment");
-environment.textContent = localEngine ? "Local engine" : "Browser demo";
-environment.classList.toggle("demo", !localEngine);
-$("#activity-note").textContent = localEngine ? "Writes use the local C++ engine." : "Demo records stay in this browser.";
+
+function syncEnvironmentUI() {
+  const isLocal = ["127.0.0.1", "localhost"].includes(location.hostname);
+  environment.textContent = liveEngine ? (isLocal ? "Local engine" : "Live C++20 engine") : "Browser demo";
+  environment.classList.toggle("demo", !liveEngine);
+  $("#activity-note").textContent = liveEngine
+    ? (isLocal ? "Writes use the local C++ engine." : "Writes use the remote C++20 engine.")
+    : "Demo records stay in this browser.";
+}
+syncEnvironmentUI();
+
+const engineProbe = (async () => {
+  if (liveEngine || window.KRYPTON_DEMO === true) return liveEngine;
+  const probeUrl = (apiBase || "") + "/api/health";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 1800);
+  try {
+    const res = await fetch(probeUrl, { signal: controller.signal });
+    if (res.ok && res.headers.get("content-type")?.includes("application/json")) {
+      const data = await res.json();
+      if (data && data.status === "ok") {
+        liveEngine = true;
+        syncEnvironmentUI();
+        addEvent("Engine connected", apiBase ? apiBase : "Same-origin C++20 backend", "plug");
+      }
+    }
+  } catch (_) {
+    // Static demo fallback remains active when no C++ backend is attached.
+  } finally {
+    clearTimeout(timer);
+  }
+  return liveEngine;
+})();
 
 let mode = "write", total = 0, busy = false;
 function addEvent(title, detail, icon) {
@@ -59,7 +92,7 @@ function addEvent(title, detail, icon) {
   if ($("#events").children.length > 50) $("#events").lastElementChild.remove();
   $("#count").textContent = String(++total).padStart(2, "0");
 }
-addEvent("Workspace opened", localEngine ? "Local engine selected" : "Browser storage selected", "plug");
+addEvent("Workspace opened", liveEngine ? "Local engine selected" : "Browser storage selected", "plug");
 
 function playFullAudio(videoEl, stageEl) {
   if (!videoEl) return;
@@ -122,7 +155,8 @@ document.querySelectorAll("[data-mode]").forEach(button => button.addEventListen
 }));
 
 async function operate(key, value) {
-  if (!localEngine) {
+  await engineProbe;
+  if (!liveEngine) {
     const name = "krypton-record-room/v1/" + key;
     if (mode === "write") localStorage.setItem(name, value);
     const stored = localStorage.getItem(name);
@@ -134,9 +168,10 @@ async function operate(key, value) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ key, value })
   };
-  const response = await fetch(mode === "read" ? "/api/record?key=" + encodeURIComponent(key) : "/api/record", options);
+  const endpoint = (apiBase || "") + (mode === "read" ? "/api/record?key=" + encodeURIComponent(key) : "/api/record");
+  const response = await fetch(endpoint, options);
   if (!response.headers.get("content-type")?.includes("application/json")) {
-    throw Error("The local engine is unavailable. Start serve.py and open its workspace URL.");
+    throw Error("The C++ storage engine is unavailable. Start serve.py or connect a backend.");
   }
   const record = await response.json();
   if (!response.ok) throw Error(record.error || "The operation failed.");

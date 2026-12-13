@@ -1,0 +1,11 @@
+.git
+.vercel
+studio-data
+__pycache__
+*.exe
+*.o
+*.obj
+*.pyc
+*.zip
+.env
+.env.*

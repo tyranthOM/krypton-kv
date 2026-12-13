@@ -1,4 +1,5 @@
 #pragma once
+#ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -6,6 +7,13 @@
 #include <compressapi.h>
 #include <io.h>
 #include <fcntl.h>
+#else
+#include <cerrno>
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#include <zlib.h>
+#endif
 #include <future>
 #include <algorithm>
 #include <array>
@@ -86,7 +94,9 @@ inline Row decode_row(std::string_view s, size_t& pos) {
     pos += k+v;
     return row;
 }
-using File = std::unique_ptr<FILE, decltype(&std::fclose)>;
+inline int close_stream(FILE* f) { return std::fclose(f); }
+using File = std::unique_ptr<FILE, decltype(&close_stream)>;
+#ifdef _WIN32
 inline File open(const fs::path& path, const wchar_t* mode) {
     bool append=mode[0]==L'a', read=mode[0]==L'r', update=mode[1]==L'+';
     DWORD access=(read || update?GENERIC_READ:0) | (!read || update?GENERIC_WRITE:0);
@@ -98,13 +108,14 @@ inline File open(const fs::path& path, const wchar_t* mode) {
     int flags=_O_BINARY | (update?_O_RDWR:read?_O_RDONLY:_O_WRONLY);
     int fd=_open_osfhandle(reinterpret_cast<intptr_t>(h),flags);
     if (fd<0) { CloseHandle(h); throw std::runtime_error("cannot attach file descriptor"); }
-    File f(_wfdopen(fd,mode),std::fclose);
+    File f(_wfdopen(fd,mode),close_stream);
     if (!f) { _close(fd); throw std::runtime_error("cannot attach stream"); }
     return f;
 }
 inline void sync(FILE* f) {
     require(std::fflush(f)==0 && _commit(_fileno(f))==0, "durable flush failed");
 }
+inline void sync_dir(const fs::path&) {}
 inline void seek(FILE* f, long long pos) {
     require(_fseeki64(f,pos,SEEK_SET)==0, "seek failed");
 }
@@ -118,6 +129,41 @@ inline void truncate_at(FILE* f, long long pos) {
     require(_chsize_s(_fileno(f),pos)==0, "truncate failed");
     sync(f);
 }
+#else
+inline File open(const fs::path& path, const wchar_t* mode) {
+    bool append=mode[0]==L'a', read=mode[0]==L'r', update=mode[1]==L'+';
+    int oflags=update?O_RDWR:(read?O_RDONLY:O_WRONLY);
+    if (append) oflags|=O_CREAT|O_APPEND;
+    else if (!read) oflags|=O_CREAT|O_TRUNC;
+    int fd=::open(path.c_str(),oflags,0644);
+    require(fd>=0,"file open failed");
+    const char* cmode=append?"a+b":(read?(update?"r+b":"rb"):"wb");
+    File f(::fdopen(fd,cmode),close_stream);
+    if (!f) { ::close(fd); throw std::runtime_error("cannot attach stream"); }
+    return f;
+}
+inline void sync(FILE* f) {
+    require(std::fflush(f)==0 && ::fsync(::fileno(f))==0, "durable flush failed");
+}
+inline void sync_dir(const fs::path& dir) {
+    int fd=::open(dir.c_str(),O_RDONLY|O_DIRECTORY);
+    if (fd>=0) { ::fsync(fd); ::close(fd); }
+}
+inline void seek(FILE* f, long long pos) {
+    require(::fseeko(f,static_cast<off_t>(pos),SEEK_SET)==0, "seek failed");
+}
+inline long long tell(FILE* f) {
+    auto n = ::ftello(f);
+    require(n >= 0, "tell failed");
+    return static_cast<long long>(n);
+}
+inline void truncate_at(FILE* f, long long pos) {
+    require(std::fflush(f)==0, "durable flush failed");
+    require(::ftruncate(::fileno(f),static_cast<off_t>(pos))==0, "truncate failed");
+    seek(f,pos);
+    sync(f);
+}
+#endif
 inline void write_frame(FILE* f, const std::string& data, std::string header="KKV1") {
     pack(header,static_cast<u32>(data.size()));
     pack(header,crc32(data));
@@ -151,9 +197,10 @@ inline bool read_frame(FILE* f, std::string& data, bool* torn=nullptr,bool* comp
 }
 
 class WalCodec {
+    std::string scratch;
+#ifdef _WIN32
     COMPRESSOR_HANDLE encoder=nullptr;
     DECOMPRESSOR_HANDLE decoder=nullptr;
-    std::string scratch;
 public:
     ~WalCodec() {
         if (encoder) CloseCompressor(encoder);
@@ -187,6 +234,38 @@ public:
                 && written==len,"invalid compressed WAL frame");
         data.swap(scratch);
     }
+#else
+public:
+    void append(FILE* wal,std::string& data) {
+        if (data.size()>=4096) {
+            scratch.resize(data.size());
+            uLongf written=static_cast<uLongf>(scratch.size()-4);
+            int rc=::compress2(reinterpret_cast<Bytef*>(scratch.data()+4),&written,
+                               reinterpret_cast<const Bytef*>(data.data()),
+                               static_cast<uLong>(data.size()),Z_BEST_SPEED);
+            if (rc==Z_OK) {
+                u32 raw=static_cast<u32>(data.size());
+                std::memcpy(scratch.data(),&raw,4);
+                scratch.resize(4+written);
+                write_frame(wal,scratch,"KKZ1");
+                return;
+            }
+            require(rc==Z_BUF_ERROR,"WAL compression failed");
+        }
+        write_frame(wal,data);
+    }
+    void expand(std::string& data) {
+        auto len=unpack(data,0);
+        require(len<=frame_limit && len>=4096,"invalid uncompressed WAL length");
+        scratch.resize(len);
+        uLongf written=len;
+        int rc=::uncompress(reinterpret_cast<Bytef*>(scratch.data()),&written,
+                            reinterpret_cast<const Bytef*>(data.data()+4),
+                            static_cast<uLong>(data.size()-4));
+        require(rc==Z_OK && written==len,"invalid compressed WAL frame");
+        data.swap(scratch);
+    }
+#endif
 };
 
 class SkipList {
@@ -385,10 +464,11 @@ struct Table {
 };
 
 class Lock {
+#ifdef _WIN32
     HANDLE handle;
 public:
     explicit Lock(const fs::path& dir) {
-        auto path=dir/L"LOCK";
+        auto path=dir/"LOCK";
         auto acquire=[&]{return CreateFileW(path.c_str(),GENERIC_READ,0,nullptr,OPEN_ALWAYS,0,nullptr);};
         handle=acquire();
         if (handle==INVALID_HANDLE_VALUE && GetLastError()==ERROR_PATH_NOT_FOUND) {
@@ -398,11 +478,29 @@ public:
         require(handle!=INVALID_HANDLE_VALUE,"database lock unavailable");
     }
     ~Lock() { CloseHandle(handle); }
+#else
+    int fd=-1;
+public:
+    explicit Lock(const fs::path& dir) {
+        auto path=dir/"LOCK";
+        auto acquire=[&]{return ::open(path.c_str(),O_CREAT|O_RDWR,0644);};
+        fd=acquire();
+        if (fd<0 && errno==ENOENT) {
+            fs::create_directories(dir);
+            fd=acquire();
+        }
+        if (fd<0 || ::flock(fd,LOCK_EX|LOCK_NB)!=0) {
+            if (fd>=0) ::close(fd);
+            throw std::runtime_error("database lock unavailable");
+        }
+    }
+    ~Lock() { if (fd>=0) ::close(fd); }
+#endif
 };
 class Engine {
     fs::path dir;
     Lock lock;
-    File wal{nullptr,std::fclose};
+    File wal{nullptr,close_stream};
     WalCodec codec;
     u64 logical_bytes=0;
     SkipList mem;
@@ -442,19 +540,30 @@ class Engine {
         write_frame(out.get(),filter.serialize());
         sync(out.get());
         out.reset();
+#ifdef _WIN32
         require(MoveFileExW(tmp.c_str(),table_path(id).c_str(),MOVEFILE_WRITE_THROUGH),
                 "cannot publish table");
+#else
+        std::error_code ec;
+        fs::rename(tmp,table_path(id),ec);
+        require(!ec,"cannot publish table");
+        sync_dir(dir);
+#endif
         tables.try_emplace(id,table_path(id));
         truncate_at(wal.get(),0);
         logical_bytes=0;
         mem.clear();
-        if (merge) while (tables.begin()->first!=id) {
-            auto old=tables.begin()->first;
-            tables.erase(tables.begin());
-            fs::remove(table_path(old));
+        if (merge) {
+            while (tables.begin()->first!=id) {
+                auto old=tables.begin()->first;
+                tables.erase(tables.begin());
+                fs::remove(table_path(old));
+            }
+            sync_dir(dir);
         }
     }
     void load_tables() {
+#ifdef _WIN32
         WIN32_FIND_DATAW entry;
         HANDLE search=FindFirstFileW((dir/L"*.sst").c_str(),&entry);
         if (search==INVALID_HANDLE_VALUE) {
@@ -469,6 +578,16 @@ class Engine {
             tables.try_emplace(id,dir/name);
         } while (FindNextFileW(search,&entry));
         require(GetLastError()==ERROR_NO_MORE_FILES,"table enumeration failed");
+#else
+        for (const auto& entry : fs::directory_iterator(dir)) {
+            if (!entry.is_regular_file()) continue;
+            fs::path name=entry.path().filename();
+            if (name.extension()!=".sst") continue;
+            u64 id=std::stoull(name.stem().string());
+            require(name==table_path(id).filename(),"invalid table filename");
+            tables.try_emplace(id,entry.path());
+        }
+#endif
     }
     void replay_batch(std::string_view data) {
         require(!data.empty(),"empty WAL batch");

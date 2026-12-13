@@ -43,7 +43,11 @@ int main(int argc,char** argv) try {
         }
         std::cout<<seconds(start)<<std::endl;
         // Parent kills us while handles and the recovered memtable are still live.
+#ifdef _WIN32
         Sleep(INFINITE);
+#else
+        pause();
+#endif
     } else if (cmd=="bench-open" && argc==4) {
         auto count=positive(argv[3]);
         auto start=Clock::now();
@@ -55,7 +59,9 @@ int main(int argc,char** argv) try {
         }
         std::cout<<elapsed<<" "<<db.replayed()<<"\n";
     } else if (argc==3 && (cmd=="put-stdio" || cmd=="get-stdio")) {
+#ifdef _WIN32
         require(_setmode(_fileno(stdin),_O_BINARY)!=-1,"cannot open binary stdin");
+#endif
         auto key=read_field(1024);
         if (cmd=="put-stdio") {
             auto value=read_field(65536);
@@ -63,7 +69,9 @@ int main(int argc,char** argv) try {
         } else {
             auto value=Engine(argv[2]).get(key);
             if (!value) return 2;
+#ifdef _WIN32
             require(_setmode(_fileno(stdout),_O_BINARY)!=-1,"cannot open binary stdout");
+#endif
             std::cout.write(value->data(),static_cast<std::streamsize>(value->size()));
             require(bool(std::cout.flush()),"cannot write record");
         }

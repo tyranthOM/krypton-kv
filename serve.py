@@ -1,7 +1,8 @@
-"""Serve the Krypton-KV console on localhost. All record I/O uses the C++ engine."""
+"""Serve the Krypton-KV console and HTTP API. All record I/O uses the C++ engine."""
 import argparse
 import json
 import mimetypes
+import os
 import shutil
 import struct
 import subprocess
@@ -14,10 +15,12 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "frontend"
-ENGINE = ROOT / "krypton.exe"
+DEFAULT_BIN = ROOT / ("krypton.exe" if os.name == "nt" else "krypton")
+ENGINE = Path(os.environ["KRYPTON_BIN"]) if os.environ.get("KRYPTON_BIN") else DEFAULT_BIN
 KEY_LIMIT = 1024
 VALUE_LIMIT = 65536
 BODY_LIMIT = 512 * 1024
+DEFAULT_ALLOWED_ORIGINS = "https://krypton-kv.vercel.app"
 
 
 class ApiError(Exception):
@@ -41,10 +44,13 @@ def field(value, name, limit):
 class Console(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, port, database):
+    def __init__(self, host, port, database, allowed_origins):
+        self.bind_host = host
         self.database = database
+        self.allowed_origins = allowed_origins
+        self.local_only = host in ("127.0.0.1", "localhost", "::1")
         self.io_lock = threading.Lock()
-        super().__init__(("127.0.0.1", port), Handler)
+        super().__init__((host, port), Handler)
 
     def engine(self, command, payload):
         with self.io_lock:
@@ -71,28 +77,67 @@ class Handler(BaseHTTPRequestHandler):
         super().setup()
         self.connection.settimeout(15)
 
+    def cors_origin(self):
+        origin = self.headers.get("Origin")
+        if not origin:
+            return None
+        if "*" in self.server.allowed_origins:
+            return origin
+        host = self.headers.get("Host", "").lower()
+        same_origin = {f"http://{host}", f"https://{host}"} if host else set()
+        if origin in self.server.allowed_origins or origin in same_origin:
+            return origin
+        return None
+
+    def send_cors_headers(self):
+        origin = self.cors_origin()
+        if origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Vary", "Origin")
+
     def json_response(self, status, value):
         body = json.dumps(value, ensure_ascii=True).encode("ascii")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_cors_headers()
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
-    def handle_request(self):
-        try:
-            host = self.headers.get("Host", "").lower()
+    def check_request_origin(self):
+        host = self.headers.get("Host", "").lower()
+        origin = self.headers.get("Origin")
+        if self.server.local_only:
             port = self.server.server_port
             allowed = {f"127.0.0.1:{port}", f"localhost:{port}"}
             if port == 80:
                 allowed.update(("127.0.0.1", "localhost"))
-            origin = self.headers.get("Origin")
             if host not in allowed or (origin and origin != f"http://{host}"):
                 raise ApiError(403, "Open the console on its local server address")
+        elif origin and not self.cors_origin():
+            raise ApiError(403, "Origin not allowed")
+
+    def do_OPTIONS(self):
+        try:
+            self.check_request_origin()
+            self.send_response(204)
+            self.send_cors_headers()
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        except ApiError as exc:
+            self.json_response(exc.status, {"error": str(exc)})
+
+    def handle_request(self):
+        try:
+            self.check_request_origin()
             target = urlsplit(self.path)
-            if self.command == "GET" and target.path == "/api/record":
+            if self.command == "GET" and target.path in ("/health", "/api/health"):
+                self.json_response(200, {"status": "ok", "engine": "krypton", "platform": sys.platform})
+            elif self.command == "GET" and target.path == "/api/record":
                 keys = parse_qs(target.query, keep_blank_values=True, errors="strict").get("key", [])
                 if len(keys) != 1:
                     raise ApiError(400, "Provide one key")
@@ -155,15 +200,23 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
+    default_port = int(os.environ.get("PORT", "8765"))
+    default_host = os.environ.get("HOST", "0.0.0.0" if "PORT" in os.environ else "127.0.0.1")
+    default_db = Path(os.environ.get("KRYPTON_DB", str(ROOT / "studio-data")))
+    raw_origins = os.environ.get("ALLOWED_ORIGINS", DEFAULT_ALLOWED_ORIGINS)
+    allowed_origins = {item.strip().rstrip("/") for item in raw_origins.split(",") if item.strip()}
+
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--db", type=Path, default=ROOT / "studio-data")
+    parser.add_argument("--host", default=default_host)
+    parser.add_argument("--port", type=int, default=default_port)
+    parser.add_argument("--db", type=Path, default=default_db)
     args = parser.parse_args()
     if not ENGINE.is_file():
-        parser.error("krypton.exe must be next to serve.py")
+        parser.error(f"{ENGINE.name} must exist at {ENGINE}")
     args.db.mkdir(parents=True, exist_ok=True)
-    with Console(args.port, args.db.resolve()) as server:
-        print(f"Krypton-KV console: http://127.0.0.1:{server.server_port}/", flush=True)
+    with Console(args.host, args.port, args.db.resolve(), allowed_origins) as server:
+        display_host = "127.0.0.1" if args.host == "0.0.0.0" else args.host
+        print(f"Krypton-KV console: http://{display_host}:{server.server_port}/", flush=True)
         print(f"Database: {server.database}", flush=True)
         try:
             server.serve_forever()

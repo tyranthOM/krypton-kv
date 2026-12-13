@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: krypton-kv
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: KRYPTON_DB
+        value: /tmp/krypton-data
+      - key: ALLOWED_ORIGINS
+        value: https://krypton-kv.vercel.app
