@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Privacy Policy | Krypton-KV</title>
+  <link rel="icon" href="favicon.svg">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <div class="head-inner">
+    <a class="brand" href="index.html"><img src="favicon.svg" alt="Krypton-KV logo">Krypton<span>-KV</span></a>
+    <nav aria-label="Main navigation">
+      <a href="index.html#workspace">Workspace</a>
+      <a href="index.html#benchmarks">Benchmarks</a>
+      <a href="index.html#walkthrough">Walkthrough</a>
+    </nav>
+  </div>
+</header>
+<main class="legal-doc">
+  <span class="eyebrow"><i class="pixel"></i> LEGAL</span>
+  <h1>Privacy Policy</h1>
+  <p>Last updated: December 13, 2026</p>
+
+  <h2>1. Data processed in Browser Demo mode</h2>
+  <p>When Krypton-KV is opened outside localhost, records entered in the Record workbench are stored exclusively in your browser via <code>localStorage</code> under the <code>krypton-record-room/v1/</code> prefix. No record keys or values are transmitted to external servers.</p>
+
+  <h2>2. Data processed in Local Engine mode</h2>
+  <p>When running <code>serve.py</code> locally on <code>127.0.0.1</code>, keys and values are sent directly to your local <code>krypton.exe</code> process and persisted in your local database directory. Access logs omit query string keys.</p>
+
+  <h2>3. Analytics and third-party tracking</h2>
+  <p>The Krypton-KV console does not load advertising trackers, behavioral cookies, or third-party analytics scripts. Static asset hosting (such as Vercel) may record standard HTTP access metadata according to the hosting provider's operational logs.</p>
+
+  <h2>4. Contact</h2>
+  <p>For questions about this project or repository, open an issue in the public Krypton-KV GitHub repository.</p>
+</main>
+<footer>
+  <div class="foot-left">
+    <span class="foot-brand">Krypton-KV</span>
+    <div class="foot-links">
+      <a href="privacy.html">Privacy Policy</a>
+      <a href="terms.html">Terms &amp; Conditions</a>
+    </div>
+  </div>
+  <span class="foot-stack">C++20 · Win32 Storage API · CRC32 · XPRESS · Vanilla JS · Python HTTP</span>
+</footer>
+</body>
+</html>

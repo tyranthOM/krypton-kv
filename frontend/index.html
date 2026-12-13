@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f7f7f4">
+  <title>Krypton-KV Storage Engine</title>
+  <link rel="icon" href="favicon.svg">
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <div class="head-inner">
+    <a class="brand" href="#workspace" aria-label="Krypton-KV workspace">
+      <img src="favicon.svg" alt="Krypton-KV logo">Krypton<span>-KV</span>
+    </a>
+    <nav aria-label="Main navigation">
+      <a href="#workspace" data-page="workspace">Workspace</a>
+      <a href="#benchmarks" data-page="benchmarks">Benchmarks</a>
+      <a href="#walkthrough" data-page="walkthrough">Walkthrough</a>
+    </nav>
+    <span class="environment" id="environment">Connecting...</span>
+  </div>
+</header>
+
+<main id="main">
+  <section id="workspace" class="page">
+    <div class="hero">
+      <div class="hero-copy">
+        <span class="eyebrow"><i class="pixel"></i> C++20 LSM STORAGE ENGINE</span>
+        <h1>Durable writes before acknowledgement<span>.</span></h1>
+        <p>Write a key-value record, replay the CRC32 journal across restarts, and inspect how Krypton-KV commits batches to disk.</p>
+        <div class="hero-actions">
+          <button type="button" id="live-demo-btn" class="btn-demo">▶ Live Demo</button>
+          <a href="intro.html" target="_blank" rel="noopener" class="btn-secondary">Interactive 60fps Opener</a>
+        </div>
+      </div>
+      <div class="hero-stage" id="hero-stage">
+        <video id="demo-video" controls playsinline preload="metadata" poster="film-poster.jpg" aria-label="Krypton-KV architecture and crash recovery walkthrough">
+          <source src="promo.mp4" type="video/mp4">
+        </video>
+      </div>
+    </div>
+
+    <div class="metrics" aria-label="Engine benchmarks">
+      <div class="metric">
+        <div class="metric-icon" data-icon="pulse"></div>
+        <div>
+          <div class="kicker">WRITE THROUGHPUT</div>
+          <strong>322,326 <small>entries/s</small></strong>
+        </div>
+      </div>
+      <div class="metric">
+        <div class="metric-icon green" data-icon="clock"></div>
+        <div>
+          <div class="kicker">CRASH RECOVERY</div>
+          <strong>15.762 <small>ms</small></strong>
+        </div>
+      </div>
+      <div class="metric">
+        <div class="metric-icon gold" data-icon="stack"></div>
+        <div>
+          <div class="kicker">DURABLE BATCH SIZE</div>
+          <strong>256 <small>entries</small></strong>
+        </div>
+      </div>
+    </div>
+
+    <div class="desk">
+      <section class="panel editor">
+        <div class="panel-title">
+          <div class="title-icon" data-icon="terminal"></div>
+          <h2>Record workbench</h2>
+        </div>
+        <div class="modes" aria-label="Operation">
+          <button data-mode="write" aria-pressed="true"><i data-icon="pen"></i> Write</button>
+          <button data-mode="read" aria-pressed="false"><i data-icon="search"></i> Read</button>
+        </div>
+        <form id="record-form">
+          <label for="key">Record key</label>
+          <input id="key" name="key" type="text" value="txn-1042" maxlength="256" autocomplete="off" required>
+          <div id="value-field">
+            <label for="value">Record value</label>
+            <textarea id="value" name="value" rows="2" spellcheck="false">matched</textarea>
+          </div>
+          <button type="submit" id="submit" class="primary"><i data-icon="save"></i><span>Save record</span></button>
+        </form>
+        <div id="feedback" role="status" hidden></div>
+      </section>
+
+      <section class="panel activity">
+        <div class="panel-title">
+          <div class="title-icon yellow" data-icon="history"></div>
+          <h2>Activity log</h2>
+          <span class="count" id="count">00</span>
+        </div>
+        <div class="log-label"><span>SESSION EVENTS</span><span>LOCAL TIME</span></div>
+        <ol id="events"></ol>
+        <div class="activity-base"><span class="mini"></span><span id="activity-note">Session activity appears here.</span></div>
+      </section>
+    </div>
+  </section>
+
+  <section id="benchmarks" class="page" hidden>
+    <span class="eyebrow"><i class="pixel"></i> MEASURED RESULTS</span>
+    <h1>Benchmarks</h1>
+    <p class="intro">Five-run medians on an AMD Ryzen 7 7435HS running Windows. Each trial killed the writer process and verified every recovered value.</p>
+    <div class="panel results">
+      <h2>Batched writes</h2>
+      <p>65,536 entries, 256 entries per durable commit</p>
+      <table>
+        <thead><tr><th>Measurement</th><th>Original</th><th>Optimized</th></tr></thead>
+        <tbody>
+          <tr><th>Write throughput</th><td>134,675 entries/s</td><td>322,326 entries/s</td></tr>
+          <tr><th>Recovery to read-ready</th><td>188.500 ms</td><td>15.762 ms</td></tr>
+        </tbody>
+      </table>
+      <p>Throughput exceeded the 185,000 entries/s target. Recovery finished 3.762 ms above the 12 ms target with warm OS file cache and 17,664 WAL entries replayed.</p>
+    </div>
+    <div class="panel results">
+      <h2>Individual writes</h2>
+      <p>2,048 entries, one entry per durable commit</p>
+      <table>
+        <thead><tr><th>Measurement</th><th>Original</th><th>Optimized</th></tr></thead>
+        <tbody>
+          <tr><th>Write throughput</th><td>2,001 entries/s</td><td>2,131 entries/s</td></tr>
+          <tr><th>Recovery to read-ready</th><td>20.000 ms</td><td>13.972 ms</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="walkthrough" class="page" hidden>
+    <span class="eyebrow"><i class="pixel"></i> ENGINE WALKTHROUGH</span>
+    <h1>Inside the write path</h1>
+    <p class="intro">An 18-second walkthrough of batch journaling, KST2 block flushing, and torn-tail crash recovery.</p>
+    <div class="screen">
+      <video id="walkthrough-video" controls playsinline preload="metadata" aria-label="Krypton-KV engine walkthrough video" poster="film-poster.jpg">
+        <source src="promo.mp4" type="video/mp4">
+      </video>
+    </div>
+    <div class="film-actions">
+      <button type="button" id="walkthrough-play-btn" class="btn-demo">▶ Live Demo (Full Audio)</button>
+      <a class="film-link" href="intro.html" target="_blank" rel="noopener">Open interactive 60fps opener</a>
+      <a class="film-link" href="#workspace">Return to workspace</a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="foot-left">
+    <span class="foot-brand">Krypton-KV</span>
+    <div class="foot-links">
+      <a href="privacy.html">Privacy Policy</a>
+      <a href="terms.html">Terms &amp; Conditions</a>
+    </div>
+  </div>
+  <span class="foot-stack">C++20 · Win32 Storage API · CRC32 · XPRESS · Vanilla JS · Python HTTP</span>
+</footer>
+</body>
+</html>

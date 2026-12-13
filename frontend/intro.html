@@ -1,0 +1,850 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Krypton-KV Opener</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<style>
+  :root {
+    --bg-0: #07080d;
+    --bg-1: #0e101a;
+    --surface: rgba(18, 20, 32, 0.88);
+    --surface-2: rgba(26, 29, 46, 0.92);
+    --border: rgba(148, 163, 184, 0.14);
+    --border-bright: rgba(56, 189, 248, 0.48);
+    --ink: #f4f4f8;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent-glow: rgba(56, 189, 248, 0.35);
+    --emerald: #34d399;
+    --emerald-dim: rgba(52, 211, 153, 0.14);
+    --crimson: #f43f5e;
+    --crimson-dim: rgba(244, 63, 94, 0.16);
+    --amber: #f59e0b;
+    --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: #040508;
+    font-family: var(--display);
+    color: var(--ink);
+    user-select: none;
+  }
+
+  #viewport {
+    position: fixed; inset: 0;
+    display: grid; place-items: center;
+    background: #040508;
+  }
+
+  #stage {
+    position: absolute;
+    left: 50%; top: 50%;
+    width: 1920px; height: 1080px;
+    overflow: hidden;
+    background: radial-gradient(ellipse 110% 90% at 50% 42%, #131625 0%, #090a10 58%, #05060a 100%);
+    transform-origin: center center;
+    perspective: 1400px;
+  }
+
+  /* Composite Alive Background Layers */
+  .bg-grid {
+    position: absolute; inset: -30%;
+    background-image:
+      linear-gradient(to right, rgba(56, 189, 248, 0.055) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(56, 189, 248, 0.055) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(circle at 50% 50%, #000 35%, transparent 78%);
+    pointer-events: none;
+  }
+
+  .bg-orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(110px);
+    pointer-events: none;
+    will-change: transform, opacity;
+  }
+  .orb-accent {
+    width: 900px; height: 900px;
+    left: -180px; top: -220px;
+    background: radial-gradient(circle, rgba(14, 165, 233, 0.22), transparent 70%);
+  }
+  .orb-emerald {
+    width: 780px; height: 780px;
+    right: -160px; bottom: -220px;
+    background: radial-gradient(circle, rgba(52, 211, 153, 0.14), transparent 70%);
+  }
+  .orb-crimson {
+    width: 920px; height: 920px;
+    left: 500px; top: 80px;
+    background: radial-gradient(circle, rgba(244, 63, 94, 0.28), transparent 68%);
+    opacity: 0;
+  }
+
+  .bg-sweep {
+    position: absolute; inset: 0;
+    background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.03) 50%, transparent 65%);
+    transform: translateX(-100%);
+    pointer-events: none;
+  }
+
+  .bg-vignette {
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse 88% 85% at 50% 50%, transparent 56%, rgba(3, 4, 8, 0.72) 100%);
+    pointer-events: none;
+    z-index: 50;
+  }
+
+  /* 3D Camera + World Rig */
+  #camera {
+    position: absolute;
+    left: 0; top: 0;
+    width: 1920px; height: 1080px;
+    transform-style: preserve-3d;
+    transform-origin: 960px 540px;
+    will-change: transform;
+  }
+  #world {
+    position: absolute;
+    left: 0; top: 0;
+    width: 1920px; height: 1080px;
+    transform-style: preserve-3d;
+    will-change: transform;
+  }
+
+  /* Continuous Data Bus Rail linking all 5 zones */
+  .data-rail {
+    position: absolute;
+    left: 240px; top: 540px;
+    width: 9600px; height: 2px;
+    background: linear-gradient(90deg,
+      rgba(56, 189, 248, 0.15) 0%,
+      rgba(56, 189, 248, 0.55) 28%,
+      rgba(52, 211, 153, 0.55) 55%,
+      rgba(244, 63, 94, 0.55) 75%,
+      rgba(52, 211, 153, 0.65) 100%);
+    transform: translateZ(-120px);
+    opacity: 0.55;
+  }
+  .rail-pulse {
+    position: absolute;
+    left: 0; top: -3px;
+    width: 160px; height: 8px;
+    border-radius: 4px;
+    background: linear-gradient(90deg, transparent, #38bdf8, #34d399);
+    box-shadow: 0 0 24px rgba(56, 189, 248, 0.9);
+  }
+
+  /* Spatial Zone Containers */
+  .zone {
+    position: absolute;
+    width: 1920px; height: 1080px;
+    top: 0;
+    transform-style: preserve-3d;
+  }
+  .z1 { left: 0px; }
+  .z2 { left: 2200px; }
+  .z3 { left: 4400px; }
+  .z4 { left: 6600px; }
+  .z5 { left: 8800px; }
+
+  /* Two-level Typography System (Max 2 levels per beat) */
+  .beat-copy {
+    position: absolute;
+    left: 140px; top: 148px;
+    transform: translateZ(70px);
+  }
+  .beat-tag {
+    font-family: var(--mono);
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-bottom: 18px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .beat-tag .dot {
+    width: 8px; height: 8px; border-radius: 2px;
+    background: currentColor;
+    box-shadow: 0 0 14px currentColor;
+  }
+  .beat-title {
+    font-size: 78px;
+    font-weight: 600;
+    line-height: 1.04;
+    letter-spacing: -0.04em;
+    color: var(--ink);
+    max-width: 1440px;
+  }
+
+  /* Shared Hardware Slab */
+  .slab {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    box-shadow:
+      0 35px 90px rgba(0, 0, 0, 0.65),
+      inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    backdrop-filter: blur(12px);
+  }
+
+  /* ZONE 1: Batch Ingress */
+  .z1-deck {
+    position: absolute;
+    left: 140px; top: 410px;
+    width: 1640px; height: 470px;
+    transform: rotateX(12deg) rotateY(-5deg) translateZ(10px);
+    transform-style: preserve-3d;
+    padding: 36px 42px;
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 36px;
+  }
+  .stream-rows {
+    display: flex; flex-direction: column; gap: 14px;
+    justify-content: center;
+  }
+  .row-packet {
+    display: grid;
+    grid-template-columns: 230px 1fr 120px;
+    align-items: center;
+    padding: 16px 22px;
+    background: rgba(11, 13, 21, 0.85);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    border-radius: 10px;
+    font-family: var(--mono);
+    font-size: 21px;
+  }
+  .row-k { color: #7dd3fc; font-weight: 600; }
+  .row-v { color: var(--muted); overflow: hidden; white-space: nowrap; }
+  .row-sz { text-align: right; color: var(--emerald); font-size: 18px; }
+
+  .gate-panel {
+    border: 1px dashed rgba(56, 189, 248, 0.35);
+    border-radius: 14px;
+    background: rgba(56, 189, 248, 0.05);
+    display: flex; flex-direction: column;
+    justify-content: center; align-items: center;
+    gap: 18px;
+    position: relative;
+    overflow: hidden;
+  }
+  .gate-code {
+    font-family: var(--mono);
+    font-size: 30px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .gate-sub {
+    font-family: var(--mono);
+    font-size: 20px;
+    color: var(--muted);
+  }
+  .gate-bar {
+    width: 72%; height: 6px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+  }
+  .gate-fill {
+    width: 0%; height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--emerald));
+  }
+
+  /* ZONE 2: WAL Frame & XPRESS Compression */
+  .z2-frame-rig {
+    position: absolute;
+    left: 140px; top: 410px;
+    width: 1640px; height: 470px;
+    transform-style: preserve-3d;
+  }
+  .wal-frame {
+    display: grid;
+    grid-template-columns: 240px 260px 320px 280px 1fr;
+    gap: 14px;
+    padding: 26px;
+    transform: translateZ(30px);
+  }
+  .wf-cell {
+    background: rgba(9, 10, 16, 0.9);
+    border: 1px solid rgba(148, 163, 184, 0.16);
+    border-radius: 12px;
+    padding: 22px 24px;
+  }
+  .wf-cell.magic { border-color: var(--border-bright); background: rgba(56, 189, 248, 0.1); }
+  .wf-cell.crc { border-color: rgba(52, 211, 153, 0.35); background: rgba(52, 211, 153, 0.06); }
+  .wf-k {
+    font-family: var(--mono);
+    font-size: 15px;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    margin-bottom: 10px;
+  }
+  .wf-v {
+    font-family: var(--mono);
+    font-size: 32px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .wf-cell.magic .wf-v { color: #7dd3fc; }
+  .wf-cell.crc .wf-v { color: var(--emerald); }
+
+  .compress-strip {
+    margin-top: 28px;
+    display: grid;
+    grid-template-columns: 1fr 440px;
+    gap: 24px;
+    align-items: center;
+  }
+  .ratio-box {
+    padding: 30px 36px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .ratio-label {
+    font-family: var(--mono);
+    font-size: 20px;
+    color: var(--muted);
+  }
+  .ratio-bar-wrap {
+    width: 58%; height: 22px;
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: 6px;
+    overflow: hidden;
+    position: relative;
+  }
+  .ratio-bar {
+    height: 100%; width: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--emerald));
+    border-radius: 6px;
+  }
+  .commit-pill {
+    padding: 30px 36px;
+    display: flex; align-items: center; justify-content: space-between;
+    border-color: rgba(52, 211, 153, 0.32);
+    background: rgba(14, 28, 25, 0.86);
+  }
+  .commit-fn {
+    font-family: var(--mono);
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--emerald);
+  }
+  .commit-state {
+    font-family: var(--mono);
+    font-size: 18px;
+    letter-spacing: 0.12em;
+    padding: 8px 16px;
+    border-radius: 8px;
+    background: var(--emerald-dim);
+    color: var(--emerald);
+  }
+
+  /* ZONE 3: Arena SkipList + KST2 SSTable */
+  .z3-stack {
+    position: absolute;
+    left: 140px; top: 390px;
+    width: 1640px; height: 520px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 34px;
+    transform-style: preserve-3d;
+  }
+  .panel-3d {
+    padding: 34px 38px;
+    display: flex; flex-direction: column; justify-content: flex-start; gap: 22px;
+  }
+  .panel-hdr {
+    display: flex; justify-content: space-between; align-items: center;
+    font-family: var(--mono);
+    font-size: 20px; color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .panel-hdr strong { color: var(--ink); font-size: 24px; }
+
+  .skiplist-grid {
+    display: flex; flex-direction: column; gap: 18px;
+  }
+  .sl-lane {
+    display: grid;
+    grid-template-columns: 70px repeat(6, 1fr);
+    gap: 12px; align-items: center;
+  }
+  .sl-lvl {
+    font-family: var(--mono); font-size: 16px; color: var(--muted);
+  }
+  .sl-node {
+    height: 40px; border-radius: 8px;
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    background: rgba(56, 189, 248, 0.08);
+    display: grid; place-items: center;
+    font-family: var(--mono); font-size: 15px; color: #bae6fd;
+  }
+  .sl-node.tail {
+    border-color: var(--emerald);
+    background: rgba(52, 211, 153, 0.16);
+    color: var(--emerald);
+    box-shadow: 0 0 22px rgba(52, 211, 153, 0.25);
+  }
+
+  .kst-blocks {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin-bottom: 24px;
+  }
+  .kst-blk {
+    padding: 20px 16px;
+    border-radius: 10px;
+    border: 1px solid rgba(56, 189, 248, 0.32);
+    background: rgba(12, 14, 24, 0.9);
+    font-family: var(--mono);
+  }
+  .kst-blk span { display: block; font-size: 14px; color: var(--muted); }
+  .kst-blk b { display: block; font-size: 22px; margin-top: 8px; color: var(--ink); }
+
+  .bloom-row {
+    padding: 20px 22px;
+    border-radius: 12px;
+    background: rgba(9, 11, 18, 0.9);
+    border: 1px solid rgba(52, 211, 153, 0.28);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .bloom-bits {
+    display: flex; gap: 6px;
+  }
+  .bbit {
+    width: 14px; height: 28px; border-radius: 3px;
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .bbit.on { background: var(--emerald); box-shadow: 0 0 10px rgba(52, 211, 153, 0.55); }
+
+  /* ZONE 4: Process Kill & Torn Tail Repair */
+  .z4-crash {
+    position: absolute;
+    left: 140px; top: 400px;
+    width: 1640px; height: 480px;
+    padding: 40px 44px;
+    display: flex; flex-direction: column; justify-content: space-between;
+    transform-style: preserve-3d;
+  }
+  .kill-banner {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 20px 28px;
+    border-radius: 12px;
+    background: var(--crimson-dim);
+    border: 1px solid rgba(244, 63, 94, 0.48);
+    font-family: var(--mono);
+  }
+  .kill-cmd { font-size: 28px; font-weight: 700; color: #fda4af; }
+  .kill-badge {
+    font-size: 18px; font-weight: 700; letter-spacing: 0.12em;
+    color: var(--crimson);
+  }
+
+  .wal-tape {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr 270px;
+    gap: 16px;
+    align-items: stretch;
+  }
+  .tape-seg {
+    padding: 26px 24px;
+    border-radius: 12px;
+    background: rgba(11, 13, 21, 0.92);
+    border: 1px solid rgba(52, 211, 153, 0.35);
+    font-family: var(--mono);
+  }
+  .tape-seg small { font-size: 14px; color: var(--muted); display: block; }
+  .tape-seg strong { font-size: 24px; color: var(--emerald); display: block; margin-top: 8px; }
+  .tape-torn {
+    padding: 26px 24px;
+    border-radius: 12px;
+    background: rgba(45, 13, 22, 0.9);
+    border: 2px dashed var(--crimson);
+    font-family: var(--mono);
+    transform-origin: left center;
+  }
+  .tape-torn small { font-size: 14px; color: #fda4af; display: block; }
+  .tape-torn strong { font-size: 24px; color: var(--crimson); display: block; margin-top: 8px; }
+
+  .repair-bar {
+    display: flex; justify-content: space-between; align-items: center;
+    font-family: var(--mono); font-size: 22px;
+    color: var(--muted);
+  }
+  .repair-bar span b { color: var(--emerald); }
+
+  /* ZONE 5: Benchmark Proof & Brand Lockup */
+  .z5-stage {
+    position: absolute;
+    left: 140px; top: 180px;
+    width: 1640px; height: 740px;
+    display: flex; flex-direction: column;
+    justify-content: center;
+  }
+  .proof-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 36px;
+    margin-bottom: 64px;
+  }
+  .proof-card {
+    padding: 46px 50px;
+    border-radius: 20px;
+    background: rgba(18, 20, 32, 0.85);
+    border: 1px solid var(--border);
+  }
+  .proof-k {
+    font-family: var(--mono);
+    font-size: 20px;
+    letter-spacing: 0.14em;
+    color: var(--muted);
+    margin-bottom: 18px;
+  }
+  .proof-v {
+    font-family: var(--mono);
+    font-size: 88px;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    line-height: 1;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .proof-v small {
+    font-size: 28px;
+    font-weight: 500;
+    color: var(--muted);
+    margin-left: 10px;
+  }
+  .proof-delta {
+    margin-top: 18px;
+    font-family: var(--mono);
+    font-size: 22px;
+    color: var(--emerald);
+  }
+
+  .brand-lockup {
+    display: flex;
+    align-items: center;
+    gap: 34px;
+    padding-top: 44px;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  .brand-mark {
+    width: 84px; height: 84px;
+    border-radius: 18px;
+    background: linear-gradient(135deg, #0f172a, #1e293b);
+    border: 1px solid var(--border-bright);
+    box-shadow: 0 0 48px rgba(56, 189, 248, 0.28);
+    display: grid; place-items: center;
+  }
+  .brand-mark svg { width: 46px; height: 46px; }
+  .brand-text h2 {
+    font-size: 72px;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    line-height: 1;
+  }
+  .brand-text p {
+    font-family: var(--mono);
+    font-size: 22px;
+    color: var(--muted);
+    margin-top: 12px;
+  }
+
+  /* Debug Scrubber (?debug=1 only) */
+  #debug-ui {
+    position: fixed; left: 24px; right: 24px; bottom: 20px;
+    background: rgba(10, 12, 20, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 12px;
+    padding: 12px 18px;
+    display: none;
+    align-items: center; gap: 16px;
+    z-index: 999;
+    font-family: var(--mono); font-size: 13px; color: var(--ink);
+  }
+  #debug-ui button {
+    background: var(--accent); color: #07090e; border: 0;
+    border-radius: 6px; padding: 6px 14px; font-weight: 600; cursor: pointer;
+  }
+  #debug-ui input[type="range"] { flex: 1; accent-color: var(--accent); }
+</style>
+</head>
+<body>
+<div id="viewport">
+  <div id="stage">
+    <div class="bg-grid" id="bg-grid"></div>
+    <div class="bg-orb orb-accent" id="orb-v"></div>
+    <div class="bg-orb orb-emerald" id="orb-e"></div>
+    <div class="bg-orb orb-crimson" id="orb-c"></div>
+    <div class="bg-sweep" id="bg-sweep"></div>
+
+    <div id="camera">
+    <div id="world">
+      <div class="data-rail"><div class="rail-pulse" id="rail-pulse"></div></div>
+
+      <!-- ZONE 1: Batch Ingress -->
+      <div class="zone z1">
+        <div class="beat-copy" id="z1-copy">
+          <div class="beat-tag"><span class="dot"></span>PUT_BATCH(256) · C++20 LSM</div>
+          <div class="beat-title">Before an engine says saved</div>
+        </div>
+        <div class="slab z1-deck" id="z1-deck">
+          <div class="stream-rows">
+            <div class="row-packet" id="rp1"><span class="row-k">txn-000000000001</span><span class="row-v">64B payload · settled</span><span class="row-sz">88 B</span></div>
+            <div class="row-packet" id="rp2"><span class="row-k">txn-000000000002</span><span class="row-v">64B payload · settled</span><span class="row-sz">88 B</span></div>
+            <div class="row-packet" id="rp3"><span class="row-k">txn-000000000003</span><span class="row-v">64B payload · settled</span><span class="row-sz">88 B</span></div>
+            <div class="row-packet" id="rp4"><span class="row-k">txn-000000000256</span><span class="row-v">64B payload · atomic tail</span><span class="row-sz">88 B</span></div>
+          </div>
+          <div class="gate-panel">
+            <div class="gate-code">Engine::put_batch()</div>
+            <div class="gate-bar"><div class="gate-fill" id="z1-fill"></div></div>
+            <div class="gate-sub" id="z1-gate-sub">256 rows · 22,528 B</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ZONE 2: WAL Frame & XPRESS & _commit -->
+      <div class="zone z2">
+        <div class="beat-copy" id="z2-copy">
+          <div class="beat-tag"><span class="dot"></span>KKZ1 · XPRESS · _COMMIT()</div>
+          <div class="beat-title">Journal every byte first</div>
+        </div>
+        <div class="z2-frame-rig">
+          <div class="slab wal-frame" id="z2-wal">
+            <div class="wf-cell magic"><div class="wf-k">MAGIC</div><div class="wf-v">KKZ1</div></div>
+            <div class="wf-cell"><div class="wf-k">PAYLOAD</div><div class="wf-v">158,461</div></div>
+            <div class="wf-cell crc"><div class="wf-k">DATA CRC32</div><div class="wf-v">0xCBF43926</div></div>
+            <div class="wf-cell crc"><div class="wf-k">HDR CRC32</div><div class="wf-v">0x9A41D07C</div></div>
+            <div class="wf-cell"><div class="wf-k">CODEC</div><div class="wf-v">XPRESS</div></div>
+          </div>
+          <div class="compress-strip">
+            <div class="slab ratio-box">
+              <div class="ratio-label">WAL FOOTPRINT &nbsp;<b style="color:#f4f4f8" id="wal-kb">1,555 KB → 158 KB</b></div>
+              <div class="ratio-bar-wrap"><div class="ratio-bar" id="ratio-bar"></div></div>
+            </div>
+            <div class="slab commit-pill" id="commit-pill">
+              <span class="commit-fn">_commit(wal)</span>
+              <span class="commit-state" id="commit-state">FLUSHED</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ZONE 3: Arena SkipList + KST2 SSTable -->
+      <div class="zone z3">
+        <div class="beat-copy" id="z3-copy">
+          <div class="beat-tag"><span class="dot"></span>ARENA SKIPLIST → KST2 + BLOOM</div>
+          <div class="beat-title">Flush to 32 KiB sorted blocks</div>
+        </div>
+        <div class="z3-stack">
+          <div class="slab panel-3d">
+            <div class="panel-hdr"><strong>SkipList Memtable</strong><span>std::pmr::monotonic_buffer</span></div>
+            <div class="skiplist-grid">
+              <div class="sl-lane"><span class="sl-lvl">L4</span><div class="sl-node">head</div><div class="sl-node">0064</div><div class="sl-node">0128</div><div class="sl-node">0192</div><div class="sl-node">0240</div><div class="sl-node tail">tail*</div></div>
+              <div class="sl-lane"><span class="sl-lvl">L2</span><div class="sl-node">head</div><div class="sl-node">0032</div><div class="sl-node">0096</div><div class="sl-node">0160</div><div class="sl-node">0224</div><div class="sl-node tail">tail*</div></div>
+              <div class="sl-lane"><span class="sl-lvl">L0</span><div class="sl-node">0251</div><div class="sl-node">0252</div><div class="sl-node">0253</div><div class="sl-node">0254</div><div class="sl-node">0255</div><div class="sl-node tail">0256</div></div>
+            </div>
+          </div>
+          <div class="slab panel-3d">
+            <div class="panel-hdr"><strong>1.sst · KST2 Table</strong><span>MoveFileExW write-through</span></div>
+            <div class="kst-blocks">
+              <div class="kst-blk"><span>BLOCK 0</span><b>32 KiB</b></div>
+              <div class="kst-blk"><span>BLOCK 1</span><b>32 KiB</b></div>
+              <div class="kst-blk"><span>BLOCK 2</span><b>32 KiB</b></div>
+              <div class="kst-blk"><span>FENCE</span><b>47,872</b></div>
+            </div>
+            <div class="bloom-row">
+              <span style="font-family:var(--mono);font-size:18px;color:#34d399">7-probe Bloom filter</span>
+              <div class="bloom-bits" id="bloom-bits">
+                <div class="bbit on"></div><div class="bbit"></div><div class="bbit on"></div><div class="bbit"></div>
+                <div class="bbit on"></div><div class="bbit on"></div><div class="bbit"></div><div class="bbit on"></div>
+                <div class="bbit"></div><div class="bbit on"></div><div class="bbit on"></div><div class="bbit"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ZONE 4: Process Kill & Torn Tail Repair -->
+      <div class="zone z4">
+        <div class="beat-copy" id="z4-copy">
+          <div class="beat-tag" style="color:var(--crimson)"><span class="dot"></span>TORN TAIL TRUNCATED · 0 ROWS LOST</div>
+          <div class="beat-title">Kill it. Reopen in 15.7 ms</div>
+        </div>
+        <div class="slab z4-crash" id="z4-crash">
+          <div class="kill-banner">
+            <span class="kill-cmd">writer.kill()  // TerminateProcess mid-flight</span>
+            <span class="kill-badge" id="kill-badge">SIGNAL INTERRUPT</span>
+          </div>
+          <div class="wal-tape">
+            <div class="tape-seg"><small>FRAME 00..67</small><strong>CRC32 OK</strong></div>
+            <div class="tape-seg"><small>FRAME 68</small><strong>CRC32 OK</strong></div>
+            <div class="tape-seg"><small>FRAME 69</small><strong>CRC32 OK</strong></div>
+            <div class="tape-torn" id="torn-tail"><small>OFFSET 158,461</small><strong>TORN TAIL</strong></div>
+          </div>
+          <div class="repair-bar">
+            <span id="repair-op">_chsize_s() → truncate incomplete frame</span>
+            <span>std::async verify: <b id="verify-cnt">65,536 / 65,536</b></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- ZONE 5: Proof & Lockup -->
+      <div class="zone z5">
+        <div class="z5-stage">
+          <div class="proof-grid">
+            <div class="proof-card" id="pc-1">
+              <div class="proof-k">BATCHED WRITE THROUGHPUT</div>
+              <div class="proof-v"><span id="cnt-rate">322,326</span><small>entries/s</small></div>
+              <div class="proof-delta">2.39× baseline · 134,675 → 322,326</div>
+            </div>
+            <div class="proof-card" id="pc-2">
+              <div class="proof-k">CRASH RECOVERY TO READ-READY</div>
+              <div class="proof-v"><span id="cnt-open">15.762</span><small>ms</small></div>
+              <div class="proof-delta">-91.6% open latency · 188.500 → 15.762 ms</div>
+            </div>
+          </div>
+          <div class="brand-lockup" id="brand-lockup">
+            <div class="brand-mark">
+              <svg viewBox="0 0 32 32" fill="none">
+                <path d="M7 6v20M7 16l10-10M12 11l11 15" stroke="#34d399" stroke-width="3.6" stroke-linecap="square"/>
+              </svg>
+            </div>
+            <div class="brand-text">
+              <h2>Krypton-KV</h2>
+              <p>Single-node C++20 LSM storage engine · Windows x64</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    </div>
+
+    <div class="bg-vignette"></div>
+  </div>
+</div>
+
+<div id="debug-ui">
+  <button id="dbg-toggle">Pause</button>
+  <input id="dbg-scrub" type="range" min="0" max="18" step="0.01" value="0">
+  <span id="dbg-time">00.00s / 18.00s</span>
+</div>
+
+<script>
+const params = new URLSearchParams(location.search);
+const isClean = params.get('clean') === '1';
+const isDebug = params.get('debug') === '1';
+
+function fitStage() {
+  const stage = document.getElementById('stage');
+  const scale = Math.min(innerWidth / 1920, innerHeight / 1080);
+  stage.style.transform = `translate(-50%, -50%) scale(${scale})`;
+}
+addEventListener('resize', fitStage);
+fitStage();
+
+const tl = gsap.timeline({
+  paused: isClean,
+  repeat: isClean ? 0 : -1,
+  defaults: { ease: 'power3.inOut' }
+});
+
+// Continuous deterministic 3D camera journey across 18.0 seconds
+// Zone centers: z1=0, z2=-2200, z3=-4400, z4=-6600, z5=-8800
+gsap.set('#camera', { z: -120, rotationX: 7, rotationY: -7 });
+gsap.set('#world', { x: 0, y: 0 });
+gsap.set('#z1-copy', { opacity: 0, y: 24 });
+gsap.set('#z1-deck', { opacity: 0, y: 40 });
+gsap.set(['#rp1', '#rp2', '#rp3', '#rp4'], { opacity: 0, x: -30 });
+
+// ACT I (0.0s - 4.0s): Batch ingress
+tl.to('#camera', { z: 0, rotationX: 2, rotationY: -2, duration: 3.6, ease: 'power2.out' }, 0)
+  .to('#z1-copy', { opacity: 1, y: 0, duration: 0.7, ease: 'power3.out' }, 0.15)
+  .to('#z1-deck', { opacity: 1, y: 0, duration: 0.8, ease: 'power3.out' }, 0.25)
+  .to(['#rp1', '#rp2', '#rp3', '#rp4'], { opacity: 1, x: 0, stagger: 0.18, duration: 0.55, ease: 'power2.out' }, 0.55)
+  .to('#z1-fill', { width: '100%', duration: 2.0, ease: 'power2.inOut' }, 1.1)
+  .to('#rail-pulse', { x: 2100, duration: 3.6, ease: 'power1.inOut' }, 0.4)
+  .to('#bg-sweep', { x: '220%', duration: 3.2, ease: 'none' }, 0.2);
+
+// ACT II-A (4.0s - 6.8s): Dolly into KKZ1 WAL frame + XPRESS + _commit
+tl.to('#world', { x: -2200, duration: 1.25, ease: 'power3.inOut' }, 3.85)
+  .to('#camera', { z: 24, rotationX: 0, rotationY: 2.5, duration: 1.25, ease: 'power3.inOut' }, 3.85)
+  .from('#z2-copy', { opacity: 0, x: 50, duration: 0.6, ease: 'power3.out' }, 4.3)
+  .from('#z2-wal .wf-cell', { opacity: 0, y: 24, stagger: 0.08, duration: 0.45, ease: 'power2.out' }, 4.4)
+  .to('#ratio-bar', { width: '10.2%', duration: 1.1, ease: 'power3.inOut' }, 5.0)
+  .from('#commit-pill', { scale: 0.94, opacity: 0.5, duration: 0.35, ease: 'back.out(2)' }, 5.7)
+  .to('#commit-pill', { boxShadow: '0 0 42px rgba(52,211,153,0.35)', duration: 0.4 }, 5.7)
+  .to('#rail-pulse', { x: 4300, duration: 2.4, ease: 'power1.inOut' }, 4.1);
+
+// ACT II-B (6.8s - 9.4s): Slide into Arena SkipList + KST2 + Bloom
+tl.to('#world', { x: -4400, duration: 1.2, ease: 'power3.inOut' }, 6.6)
+  .to('#camera', { z: -10, rotationX: 4, rotationY: -3, duration: 1.2, ease: 'power3.inOut' }, 6.6)
+  .from('#z3-copy', { opacity: 0, x: 50, duration: 0.6, ease: 'power3.out' }, 7.0)
+  .from('.sl-node', { opacity: 0, scale: 0.9, stagger: 0.03, duration: 0.35, ease: 'power2.out' }, 7.1)
+  .from('.kst-blk', { opacity: 0, y: 22, stagger: 0.09, duration: 0.4, ease: 'power2.out' }, 7.45)
+  .from('.bbit.on', { scaleY: 0.2, opacity: 0.2, stagger: 0.05, duration: 0.3, ease: 'back.out(2)' }, 8.0)
+  .to('#rail-pulse', { x: 6500, duration: 2.2, ease: 'power1.inOut' }, 6.8);
+
+// ACT III (9.4s - 13.6s): Crash interrupt + Torn Tail Truncation
+tl.to('#world', { x: -6600, duration: 0.85, ease: 'power4.inOut' }, 9.2)
+  .to('#camera', { z: 36, rotationX: 0, rotationY: 0, duration: 0.85, ease: 'power4.inOut' }, 9.2)
+  .to('#orb-c', { opacity: 1, duration: 0.25 }, 9.4)
+  .to('#camera', { x: 14, y: 8, duration: 0.06, repeat: 5, yoyo: true, ease: 'none' }, 9.45)
+  .to('#camera', { x: 0, y: 0, duration: 0.1 }, 9.85)
+  .from('#z4-copy', { opacity: 0, y: 18, duration: 0.45, ease: 'power3.out' }, 9.6)
+  .to('#torn-tail', { scaleX: 0, opacity: 0, duration: 0.5, ease: 'power3.in' }, 11.1)
+  .to('#orb-c', { opacity: 0, duration: 0.6 }, 11.3)
+  .to('#kill-badge', { color: '#34d399', duration: 0.2 }, 11.6)
+  .set('#kill-badge', { textContent: 'RECOVERED · 15.762 MS' }, 11.6)
+  .to('#rail-pulse', { x: 8800, duration: 2.2, ease: 'power1.inOut' }, 11.0);
+
+// ACT IV (13.6s - 18.0s): Benchmark Proof & Brand Lockup
+tl.to('#world', { x: -8800, duration: 1.25, ease: 'power3.inOut' }, 13.4)
+  .to('#camera', { z: 0, rotationX: 0, rotationY: 0, duration: 1.25, ease: 'power3.inOut' }, 13.4)
+  .from(['#pc-1', '#pc-2'], { opacity: 0, y: 36, stagger: 0.16, duration: 0.65, ease: 'power3.out' }, 13.95)
+  .from('#brand-lockup', { opacity: 0, y: 24, duration: 0.7, ease: 'power3.out' }, 14.85)
+  .to('#bg-sweep', { x: '220%', duration: 2.6, ease: 'none' }, 14.5)
+  .to('#camera', { z: 28, duration: 2.4, ease: 'power1.out' }, 15.6);
+
+window.__kryptonTimeline = tl;
+window.__kryptonReady = false;
+document.fonts.ready.then(() => { window.__kryptonReady = true; });
+
+addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); tl.paused(!tl.paused()); }
+  if (e.key === 'r' || e.key === 'R') { tl.play(0); }
+});
+
+if (isDebug) {
+  const ui = document.getElementById('debug-ui');
+  const scrub = document.getElementById('dbg-scrub');
+  const timeEl = document.getElementById('dbg-time');
+  const toggle = document.getElementById('dbg-toggle');
+  ui.style.display = 'flex';
+  toggle.onclick = () => {
+    tl.paused(!tl.paused());
+    toggle.textContent = tl.paused() ? 'Play' : 'Pause';
+  };
+  scrub.oninput = () => { tl.pause(parseFloat(scrub.value)); };
+  gsap.ticker.add(() => {
+    const t = tl.time();
+    scrub.value = t;
+    timeEl.textContent = `${t.toFixed(2)}s / 18.00s`;
+  });
+}
+</script>
+</body>
+</html>

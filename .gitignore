@@ -1,0 +1,10 @@
+*.exe
+*.obj
+*.o
+*.zip
+__pycache__/
+*.pyc
+studio-data/
+.vercel/
+.env
+.env.*
