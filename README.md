@@ -110,3 +110,7 @@ python3 benchmark.py ./krypton --rows 65536 --batch 256 --trials 3
 ```
 
 `test.cpp` verifies CRC32 (`0xcbf43926`), exclusive locks, overwrites across multiple compactions, binary/empty values, SSTable corruption detection, compressed WAL replay, torn compressed frames, mixed legacy/KST2 compaction, and every single nonempty incomplete byte prefix of a final WAL frame.
+
+## License
+
+Released under the MIT License. See [LICENSE](./LICENSE).
