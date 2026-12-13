@@ -199,6 +199,18 @@
   }
 
   /* ZONE 1: Batch Ingress */
+  .z1-brand {
+    position: absolute;
+    left: 140px; top: 68px;
+    display: flex; align-items: center; gap: 14px;
+    transform: translateZ(70px);
+  }
+  .z1-brand svg { width: 38px; height: 38px; }
+  .z1-brand span {
+    font-size: 24px; font-weight: 700; letter-spacing: -0.03em; color: var(--ink);
+  }
+  .z1-brand span b { color: var(--accent); font-weight: 700; }
+
   .z1-deck {
     position: absolute;
     left: 140px; top: 410px;
@@ -597,6 +609,17 @@
 
       <!-- ZONE 1: Batch Ingress -->
       <div class="zone z1">
+        <div class="z1-brand" id="z1-brand">
+          <svg viewBox="0 0 40 40" fill="none">
+            <rect x="1" y="1" width="38" height="38" rx="8" fill="#0b111c" stroke="#263244" stroke-width="2"/>
+            <rect x="9" y="8" width="5" height="15" rx="1" fill="#38bdf8"/>
+            <rect x="9" y="25" width="5" height="7" rx="1" fill="#34d399"/>
+            <polygon points="16,20 26,8 32,8 21,20" fill="#f8fafc"/>
+            <polygon points="18,20 23,20 32,32 26,32" fill="#34d399"/>
+            <rect x="27" y="18" width="4" height="4" rx="1" fill="#38bdf8"/>
+          </svg>
+          <span>Krypton<b>-KV</b></span>
+        </div>
         <div class="beat-copy" id="z1-copy">
           <div class="beat-tag"><span class="dot"></span>PUT_BATCH(256) · C++20 LSM</div>
           <div class="beat-title">Before an engine says saved</div>
@@ -719,8 +742,12 @@
           </div>
           <div class="brand-lockup" id="brand-lockup">
             <div class="brand-mark">
-              <svg viewBox="0 0 32 32" fill="none">
-                <path d="M7 6v20M7 16l10-10M12 11l11 15" stroke="#34d399" stroke-width="3.6" stroke-linecap="square"/>
+              <svg viewBox="0 0 40 40" fill="none" style="width:58px;height:58px">
+                <rect x="9" y="8" width="5" height="15" rx="1" fill="#38bdf8"/>
+                <rect x="9" y="25" width="5" height="7" rx="1" fill="#34d399"/>
+                <polygon points="16,20 26,8 32,8 21,20" fill="#f8fafc"/>
+                <polygon points="18,20 23,20 32,32 26,32" fill="#34d399"/>
+                <rect x="27" y="18" width="4" height="4" rx="1" fill="#38bdf8"/>
               </svg>
             </div>
             <div class="brand-text">
@@ -766,12 +793,14 @@ const tl = gsap.timeline({
 // Zone centers: z1=0, z2=-2200, z3=-4400, z4=-6600, z5=-8800
 gsap.set('#camera', { z: -120, rotationX: 7, rotationY: -7 });
 gsap.set('#world', { x: 0, y: 0 });
+gsap.set('#z1-brand', { opacity: 0, y: 12 });
 gsap.set('#z1-copy', { opacity: 0, y: 24 });
 gsap.set('#z1-deck', { opacity: 0, y: 40 });
 gsap.set(['#rp1', '#rp2', '#rp3', '#rp4'], { opacity: 0, x: -30 });
 
 // ACT I (0.0s - 4.0s): Batch ingress
 tl.to('#camera', { z: 0, rotationX: 2, rotationY: -2, duration: 3.6, ease: 'power2.out' }, 0)
+  .to('#z1-brand', { opacity: 1, y: 0, duration: 0.55, ease: 'power3.out' }, 0.08)
   .to('#z1-copy', { opacity: 1, y: 0, duration: 0.7, ease: 'power3.out' }, 0.15)
   .to('#z1-deck', { opacity: 1, y: 0, duration: 0.8, ease: 'power3.out' }, 0.25)
   .to(['#rp1', '#rp2', '#rp3', '#rp4'], { opacity: 1, x: 0, stagger: 0.18, duration: 0.55, ease: 'power2.out' }, 0.55)
