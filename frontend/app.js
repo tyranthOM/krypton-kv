@@ -71,16 +71,23 @@ function playFullAudio(videoEl, stageEl) {
 }
 
 const demoVideo = $("#demo-video");
+const introFrame = $("#intro-frame");
 const heroStage = $("#hero-stage");
 const walkthroughVideo = $("#walkthrough-video");
 
 if ($("#live-demo-btn") && demoVideo) {
   $("#live-demo-btn").addEventListener("click", () => {
+    if (introFrame) introFrame.hidden = true;
+    demoVideo.hidden = false;
     playFullAudio(demoVideo, heroStage);
     demoVideo.scrollIntoView({ behavior: "smooth", block: "nearest" });
   });
   demoVideo.addEventListener("play", () => heroStage && heroStage.classList.add("is-playing"));
-  demoVideo.addEventListener("ended", () => heroStage && heroStage.classList.remove("is-playing"));
+  demoVideo.addEventListener("ended", () => {
+    if (heroStage) heroStage.classList.remove("is-playing");
+    demoVideo.hidden = true;
+    if (introFrame) introFrame.hidden = false;
+  });
   demoVideo.addEventListener("pause", () => heroStage && heroStage.classList.remove("is-playing"));
 }
 

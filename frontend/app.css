@@ -181,8 +181,10 @@ h1, h2, p { margin: 0; }
   border-color: #34d399;
   box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.28), 0 18px 40px rgba(0, 0, 0, 0.45);
 }
+.hero-stage iframe,
 .hero-stage video {
-  width: 100%; height: 100%; display: block;
+  width: 100%; height: 100%; display: block; border: 0;
+  transition: opacity 260ms ease;
 }
 
 .metrics {
