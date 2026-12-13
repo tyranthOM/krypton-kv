@@ -50,6 +50,28 @@ int main() {
 }
 ```
 
+### Python Package (`pip install`)
+
+Krypton-KV includes native C++20 Python bindings (`python/krypton_py.cpp` + `pyproject.toml`). Install directly from GitHub or locally inside a virtual environment:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\pip install git+https://github.com/tyranthOM/krypton-kv.git
+```
+
+```python
+import krypton_kv
+
+with krypton_kv.Engine("ledger") as db:
+    db.put("txn-0001", "USD 42.50")
+    db.put_batch([("txn-0002", "USD 10.00"), ("txn-0003", "USD 25.00")])
+    print(db.get("txn-0001"))       # "USD 42.50"
+    print(db.get_bytes("txn-0002")) # b"USD 10.00"
+    print(db.replayed)              # WAL entries replayed on open
+```
+
+To publish releases to PyPI automatically via GitHub Actions (`.github/workflows/pypi.yml`), configure **Trusted Publishing** for repository `tyranthOM/krypton-kv` (environment `pypi`, workflow `pypi.yml`) on `https://pypi.org/manage/account/publishing/`, then tag a release (`git tag v0.1.0 && git push origin v0.1.0`).
+
 ### Web Console & Render Deployment
 
 With Python 3.9+ in the project directory containing `krypton.exe` (Windows) or `krypton` (Linux):

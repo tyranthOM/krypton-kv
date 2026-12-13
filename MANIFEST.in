@@ -1,0 +1,2 @@
+include krypton.hpp LICENSE README.md
+include python/krypton_py.cpp

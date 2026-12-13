@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "krypton-kv"
+version = "0.1.0"
+description = "Cross-platform C++20 embedded key-value storage engine with CRC32 WAL, SkipList memtable, and KST2 SSTables."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.9"
+authors = [{ name = "Om Bhalerao" }]
+keywords = ["key-value", "storage-engine", "lsm-tree", "wal", "cpp20", "embedded-database"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3",
+    "Topic :: Database :: Database Engines/Servers",
+]
+
+[project.urls]
+Homepage = "https://github.com/tyranthOM/krypton-kv"
+Repository = "https://github.com/tyranthOM/krypton-kv"
+Demo = "https://krypton-kv.vercel.app"

@@ -1,9 +1,15 @@
 *.exe
 *.obj
 *.o
+*.pyd
+*.so
 *.zip
 __pycache__/
 *.pyc
+build/
+dist/
+*.egg-info/
+.venv/
 studio-data/
 .vercel/
 .env
